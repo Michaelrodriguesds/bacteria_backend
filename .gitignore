@@ -1,0 +1,16 @@
+# segredos (NUNCA subir para o GitHub)
+.env
+*.env
+!.env.example
+VARIAVEIS-DEPLOY.txt
+
+# coisas geradas
+node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+.env.*
+!.env.example
