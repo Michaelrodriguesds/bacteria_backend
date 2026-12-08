@@ -86,6 +86,8 @@ class Jogador:
         self.visual = doc.get("visual")
         asas = self.equipado.get("asas")
         self.asas = asas["tier"] if asas else 0
+        pet = self.equipado.get("mascote")
+        self.pet = pet["tier"] if pet else 0
         self.diario_dia = (doc.get("diario") or {}).get("dia")
         self.mult_abate_base = doc.get("mult_abate", 1.0)
         self._recalcular()
@@ -131,10 +133,14 @@ class Jogador:
 
 
 class Monstro:
-    def __init__(self, mid: int, tipo: int):
+    def __init__(self, mid: int, tipo: int, dourado: bool = False):
         self.id = mid
         self.tipo = tipo
+        self.dourado = dourado
         self.d = R.MONSTROS[tipo]
+        if dourado:  # Invasão Dourada: mais forte e dá muito mais
+            self.d = {**self.d, "nome": self.d["nome"] + " Dourado", "hp": self.d["hp"] * 6, "def": round(self.d["def"] * 1.2),
+                      "pontos": self.d["pontos"] * 5, "nutrientes": self.d["nutrientes"] * 10, "r": round(self.d["r"] * 1.3), "regen": 0.0}
         self.tier = self.d["zona"]
         self.hp_max = self.d["hp"]
         self.hp = self.d["hp"]
@@ -242,6 +248,18 @@ class Mundo:
         if arr in R.ARREMESSAVEIS:
             j.querArr = arr
 
+    def invasao_dourada(self) -> int:
+        """5 bactérias douradas, uma por zona (como a Golden Invasion do MU)."""
+        self.fim_invasao()
+        prox = max((m.id for m in self.monstros), default=0) + 1000
+        for zona in range(1, 6):
+            tipo = next(k for k, v in R.MONSTROS.items() if v["zona"] == zona and not v.get("chefe"))
+            self.monstros.append(Monstro(prox + zona, tipo, dourado=True))
+        return 5
+
+    def fim_invasao(self):
+        self.monstros = [m for m in self.monstros if not m.dourado]
+
     def forcar_chefe(self):
         for m in self.monstros:
             if m.d.get("chefe") and m.morto_ate:
@@ -252,7 +270,7 @@ class Mundo:
         self.t += dt
         for j in list(self.jogadores.values()):
             self._jogador(j, dt)
-        for m in self.monstros:
+        for m in list(self.monstros):  # cópia: um dourado pode sair da lista ao morrer
             self._monstro(m, dt)
         self._separar()
         self._chao()
@@ -620,6 +638,14 @@ class Mundo:
             if matador and g.st["hp_abate"]:
                 g.curar(g.hp_max / 8 * g.st["hp_abate"], "abate")
         dono = None if chefe else (j.id if j else None)
+        if m.dourado:
+            if m in self.monstros:
+                self.monstros.remove(m)  # dourado não renasce
+            for drop in I.gerar_drops_dourado(d["zona"]):
+                self.soltar(m.x + random.uniform(-30, 30), m.y + random.uniform(-30, 30), drop, dono)
+            for o in self.jogadores.values():
+                o.eventos.append({"e": "aviso", "msg": f"★ {j.nome if j else 'Alguém'} derrotou o {d['nome']}!"})
+            return
         for drop in I.gerar_drops(m.tipo):
             self.soltar(m.x + random.uniform(-25, 25), m.y + random.uniform(-25, 25), drop, dono)
 
@@ -789,12 +815,13 @@ class Mundo:
             {"id": o.id, "n": o.nome, "x": round(o.x), "y": round(o.y), "hp": round(o.hp), "hm": o.hp_max,
              "r": o.resets, "nv": o.nivel, "m": 1 if o.morto_ate else 0, "cl": o.classe, "as": o.asas,
              "g": o.guilda or "", "vis": o.visual or "", "esc": 1 if o.buff("escudo", self.t) else 0,
-             "pt": 1 if self.mesmo_grupo(j, o) else 0, "fl": o.fala[0] if o.fala and o.fala[1] > self.t else ""}
+             "pt": 1 if self.mesmo_grupo(j, o) else 0, "pe": o.pet, "fl": o.fala[0] if o.fala and o.fala[1] > self.t else ""}
             for o in self.jogadores.values() if o is not j and perto(o.x, o.y)
         ]
         mons = [
             {"id": m.id, "k": m.tipo, "x": round(m.x), "y": round(m.y), "hp": round(m.hp), "hm": m.hp_max,
-             "v": 1 if m.veneno else 0, "g": 1 if self.t < m.congelado_ate else 0}
+             "v": 1 if m.veneno else 0, "g": 1 if self.t < m.congelado_ate else 0, "gd": 1 if m.dourado else 0,
+             **({"r": m.d["r"], "n": m.d["nome"]} if m.dourado else {})}
             for m in self.monstros if not m.morto_ate and perto(m.x, m.y)
         ]
         chao = [{"id": c["id"], "x": round(c["x"]), "y": round(c["y"]), "n": c["nome"], "c": c["cor"],
@@ -811,7 +838,7 @@ class Mundo:
                    "pts": j.pend["pontos"], "nut": j.pend["nutrientes"],
                    "nv": j.nivel, "nvm": R.NIVEL_MAX, "r": j.resets,
                    "ab": j.abate_atual, "abn": R.abate_necessario(j.resets),
-                   "cl": j.classe, "as": j.asas, "vis": j.visual or "", "g": j.guilda or "",
+                   "cl": j.classe, "as": j.asas, "pe": j.pet, "vis": j.visual or "", "g": j.guilda or "",
                    "pot": {k: j.cons.get(k, 0) for k in R.POCOES}, "bolsa": [j.inv_count, j.inv_max],
                    "esc": 1 if j.buff("escudo", self.t) else 0, "ven": 1 if j.veneno else 0,
                    "fol": round(j.fol), "folm": j.st["folego_max"], "auto": 1 if j.auto else 0, "autoS": 1 if j.autoS else 0,

@@ -51,7 +51,7 @@ def _resumo(p: dict) -> dict:
                         classe=p.get("classe", R.CLASSE_INICIAL), bonus=I.bonus_total(eq), resets=p.get("resets", 0))
     cons = p.get("consumiveis") or {}
     return {
-        "inventario": [I.publico(i) for i in p.get("inventario") or []],
+        "inventario": [{**I.publico(i), "comp": I.comparar(i, p)} for i in p.get("inventario") or []],
         "equipado": {s: (I.publico(eq[s]) if eq.get(s) else None) for s in I.SLOTS},
         "consumiveis": [{"codigo": k, "qtd": cons.get(k, 0), **v} for k, v in I.CONSUMIVEIS.items() if cons.get(k, 0) > 0],
         "capacidade": _cap(p), "nutrientes": p.get("nutrientes", 0), "poder": _poder(p),
@@ -173,7 +173,11 @@ async def npc(npc: str, conta: dict = Depends(conta_logada)):
     if npc not in I.NPCS:
         raise HTTPException(404, "NPC não existe.")
     p = await _doc(conta)
-    saida = {"npc": {"codigo": npc, **I.NPCS[npc]}, "loja": I.loja_npc(npc), **_resumo(p)}
+    loja = I.loja_npc(npc)
+    for l in loja:  # seta de comparação também nos itens à venda
+        if l.get("item"):
+            l["item"] = {**l["item"], "comp": I.comparar(l["item"], p)}
+    saida = {"npc": {"codigo": npc, **I.NPCS[npc]}, "loja": loja, **_resumo(p)}
     if npc == "caos":
         saida["receitas"] = [{"codigo": k, **v} for k, v in I.RECEITAS_CAOS.items()]
     return saida
@@ -199,6 +203,20 @@ async def comprar(dados: CompraIn, conta: dict = Depends(conta_logada)):
             raise HTTPException(400, "Nutrientes insuficientes.")
         await realtime.recarregar(p["id"])
         return {**_resumo(await personagens_col.find_one({"id": p["id"]})), "msg": f"Comprou {dados.qtd}x {tabela[dados.codigo]['nome']}."}
+    if dados.npc == "mercador" and dados.codigo.startswith("mascote:"):
+        try:
+            t = int(dados.codigo.split(":")[1])
+            m = I.MASCOTES[t]
+        except (ValueError, KeyError, IndexError):
+            raise HTTPException(400, "Mascote inválido.")
+        it = I.novo_item("mascote", t)
+        inv = list(p.get("inventario") or [])
+        if len(inv) >= _cap(p):
+            raise HTTPException(400, "Bolsa cheia.")
+        if p.get("nutrientes", 0) < m["preco"]:
+            raise HTTPException(400, "Nutrientes insuficientes.")
+        await _salvar(p, {"inventario": inv + [it]}, {"nutrientes": -m["preco"]}, {"nutrientes": {"$gte": m["preco"]}})
+        return {**_resumo(await personagens_col.find_one({"id": p["id"]})), "msg": f"Comprou {it['nome']}!"}
     if dados.npc == "ferreiro":
         try:
             tipo, estilo, tier = dados.codigo.split(":")

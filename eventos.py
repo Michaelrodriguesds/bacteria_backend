@@ -15,11 +15,15 @@ BR = timezone(timedelta(hours=-3))
 AGENDA = [
     {"codigo": "abate_dobrado", "nome": "Abate dobrado", "descricao": "Pontos de abate x2 em todo o mapa.",
      "horas": [12, 18, 21], "minuto": 0, "duracao": 15},
+    {"codigo": "invasao", "nome": "Invasão Dourada", "descricao": "5 bactérias douradas aparecem, uma em cada zona. São fortes, dão 5x mais abate e sempre deixam itens bons e enzimas. Somem quando o evento acaba.",
+     "horas": [10, 15, 23], "minuto": 0, "duracao": 15},
     {"codigo": "cacada", "nome": "Caçada à Superbactéria", "descricao": "O chefe renasce na Zona 5. Todos que causarem dano ganham a recompensa e os itens caem para quem pegar primeiro.",
      "horas": [20], "minuto": 30, "duracao": 20},
 ]
 
 NOTICIAS = [
+    {"data": "07/12/2026", "titulo": "Invasão Dourada, mascotes e seta de comparação",
+     "texto": "Às 10h, 15h e 23h, 5 bactérias douradas invadem o mapa com prêmios melhores. O Mercador agora vende mascotes (Fago Guardião, Sombrio e Veloz). E ao tocar num item, uma seta mostra se ele é melhor ou pior que o seu."},
     {"data": "30/11/2026", "titulo": "Grande atualização: classes, itens e NPCs",
      "texto": "Chegaram as classes Clostridium (mago) e Lactobacillus (arqueiro/suporte), além de Pseudomonas, Myxococcus e Bacillus liberadas por resets. Itens com nível +11, itens Mutantes, enzimas, Máquina do Caos, flagelos (asas), poções, missões diárias e guildas."},
     {"data": "30/11/2026", "titulo": "10 tipos de bactéria pelo mapa",

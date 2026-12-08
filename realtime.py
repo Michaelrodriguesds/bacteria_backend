@@ -150,8 +150,16 @@ def perto_de_npc(pid: str, npc: str | None = None) -> bool:
 def _atualizar_evento():
     ativo = eventos.evento_ativo()
     nome = ativo["nome"] if ativo else ""
-    if nome != mundo.evento_nome and ativo and ativo.get("codigo") == "cacada":
-        mundo.forcar_chefe()
+    codigo = ativo.get("codigo") if ativo else ""
+    if nome != mundo.evento_nome:
+        if codigo == "cacada":
+            mundo.forcar_chefe()
+        if codigo == "invasao":
+            mundo.invasao_dourada()
+            for pid in list(conexoes):
+                _sistema(pid, "⚠️ INVASÃO DOURADA! 5 bactérias douradas apareceram, uma em cada zona. Caçe antes que sumam!")
+        elif any(m.dourado for m in mundo.monstros):
+            mundo.fim_invasao()
     mundo.evento_nome = nome
     mundo.mult_evento = 2.0 if ativo and ativo.get("codigo") == "abate_dobrado" else 1.0
 

@@ -249,8 +249,9 @@ def _idade(conta: dict) -> int:
 @router.get("/loja")
 async def loja(conta: dict = Depends(conta_logada)):
     p = await _p(conta)
+    equip = [{**e, "item": {**e["item"], "comp": I.comparar(e["item"], p)}} for e in I.catalogo_creditos()]
     return {"itens": [{"codigo": k, **v} for k, v in LOJA.items()], "pacotes": PACOTES,
-            "equipamentos": I.catalogo_creditos(), "contato": _contato(),
+            "equipamentos": equip, "contato": _contato(),
             "creditos": conta.get("creditos", 0), "vip_ate": p.get("vip_ate_ts", 0),
             "acelera_ate": p.get("buff_abate_ate_ts", 0), "visual": p.get("visual"),
             "maior_idade": _idade(conta) >= R.IDADE_MINIMA_COMPRAS, "pix_ativo": False,

@@ -25,8 +25,8 @@ import uuid
 
 import regras as R
 
-SLOTS = ("arma", "armadura", "escudo", "asas", "pendente", "anel1", "anel2")
-TIPO_DO_SLOT = {"arma": "arma", "armadura": "armadura", "escudo": "escudo", "asas": "asas",
+SLOTS = ("arma", "armadura", "escudo", "asas", "pendente", "anel1", "anel2", "mascote")
+TIPO_DO_SLOT = {"arma": "arma", "armadura": "armadura", "escudo": "escudo", "asas": "asas", "mascote": "mascote",
                 "pendente": "pendente", "anel1": "anel", "anel2": "anel"}
 
 NOMES = {
@@ -38,6 +38,8 @@ NOMES = {
     ("pendente", None): ["Plasmídeo Pequeno", "Plasmídeo de Virulência", "Plasmídeo R", "Plasmídeo Conjugativo", "Megaplasmídeo"],
     ("anel", None): ["Pili Curto", "Pili de Adesão", "Pili Tipo IV", "Pili Sexual", "Pili Ancestral"],
     ("asas", None): ["Flagelo Primitivo", "Flagelo Polar", "Flagelo Peritríquio"],
+    # mascotes (os "pets" do MU: Anjo Guardião, Imp e Uniria) — o tier é a espécie
+    ("mascote", None): ["Fago Guardião", "Fago Sombrio", "Fago Veloz"],
 }
 ESTILOS = ("corpo", "magia", "distancia")
 
@@ -113,6 +115,8 @@ def bonus_item(it: dict) -> dict:
         b["dano_pct"] = BASE["pendente"][t - 1] * mult + nv + op
     elif tipo == "anel":
         b["hp"] = BASE["anel"][t - 1] * mult + nv * 8 * t + op * 10 * t
+    elif tipo == "mascote":
+        b.update(MASCOTES[t]["bonus"])
     elif tipo == "asas":
         d, a, v = ASAS[t - 1]
         b["dano_pct"] = d + nv
@@ -138,7 +142,16 @@ def bonus_total(equipado: dict) -> dict:
     return tot
 
 
+MASCOTES = {
+    1: {"bonus": {"hp": 50, "absorcao": 20}, "preco": 3000, "descricao": "Vida +50 e absorve 20% do dano (como o Anjo Guardião do MU)."},
+    2: {"bonus": {"dano_pct": 20}, "preco": 5000, "descricao": "Dano +20% (como o Imp do MU)."},
+    3: {"bonus": {"velocidade": 40, "defesa": 15}, "preco": 2500, "descricao": "Velocidade +40 e defesa +15 (como a Uniria do MU)."},
+}
+
+
 def requisito(it: dict) -> int:
+    if it["tipo"] == "mascote":
+        return 0
     return REQ_PODER_ASAS[it["tier"]] if it["tipo"] == "asas" else REQ_PODER[it["tier"]]
 
 
@@ -165,6 +178,8 @@ def slot_para(it: dict, equipado: dict) -> str:
 
 
 def valor_venda(it: dict) -> int:
+    if it["tipo"] == "mascote":
+        return MASCOTES[it["tier"]]["preco"] // 4
     v = 30 * it["tier"] ** 2 * (1 + it.get("nv", 0) * 0.35 + it.get("op", 0) * 0.25)
     if it.get("exc"):
         v *= 2.5
@@ -204,6 +219,8 @@ def publico(it: dict) -> dict:
 def aplicar_enzima(it: dict, enz: str, rng: random.Random | None = None) -> tuple[bool, str]:
     """Muda o item no lugar. Retorna (sucesso, mensagem). Lança ValueError se não pode usar."""
     rng = rng or random
+    if it["tipo"] == "mascote":
+        raise ValueError("Mascotes não recebem enzimas.")
     nv = it.get("nv", 0)
     if enz == "enz_lig":
         if nv >= 6:
@@ -276,8 +293,13 @@ DIST_NPC = 110
 
 def loja_npc(npc: str) -> list[dict]:
     if npc == "mercador":
-        return [{"codigo": k, "nome": v["nome"], "preco": v["preco"], "tipo": "cons",
-                 "descricao": CONSUMIVEIS[k]["descricao"]} for k, v in {**R.POCOES, **R.ARREMESSAVEIS}.items()]
+        lista = [{"codigo": k, "nome": v["nome"], "preco": v["preco"], "tipo": "cons",
+                  "descricao": CONSUMIVEIS[k]["descricao"]} for k, v in {**R.POCOES, **R.ARREMESSAVEIS}.items()]
+        for t, m in MASCOTES.items():
+            it = novo_item("mascote", t)
+            lista.append({"codigo": f"mascote:{t}", "nome": it["nome"], "preco": m["preco"], "tipo": "item",
+                          "descricao": m["descricao"], "item": publico(it)})
+        return lista
     if npc == "ferreiro":
         lista = []
         for tier in (1, 2, 3, 4, 5):
@@ -422,3 +444,72 @@ def criar_do_catalogo(codigo: str) -> tuple[dict, int]:
         t = int(partes[1])
         return novo_item("asas", t, op=2), PRECO_FLAGELO[t]
     raise ValueError("Item inválido.")
+
+
+# ───────── Invasão Dourada (Golden Invasion do MU) ─────────
+def gerar_drops_dourado(zona: int, rng: random.Random | None = None) -> list[dict]:
+    """Bactéria dourada: sempre dá itens bons e enzimas — mas nunca "Full" (no máximo 2 opções)."""
+    rng = rng or random
+    saida = []
+    for _ in range(2):
+        tipo = rng.choice(["arma", "armadura", "escudo", "pendente", "anel"])
+        pool = list(EXC_OFENSIVAS if tipo in OFENSIVOS else EXC_DEFENSIVAS)
+        exc = rng.sample(pool, rng.choice([1, 2])) if rng.random() < 0.6 else []
+        saida.append({"item": novo_item(tipo, zona, nv=rng.randint(3, 7), op=rng.choice([1, 2]), sorte=rng.random() < 0.3, exc=exc)})
+    saida.append({"cons": rng.choice(["enz_lig", "enz_mut", "enz_vit", "enz_caos"]), "qtd": 1})
+    saida.append({"cons": "enz_lig", "qtd": 1})
+    return saida
+
+
+# ───────── comparação com o equipado (seta ▲ / ▼) ─────────
+def _forca(st: dict) -> tuple[float, float]:
+    """Resume as estatísticas em duas notas: ataque (dano por segundo esperado) e resistência."""
+    ataque = st["dano"] * (1 + st["crit"] * 0.0015 + st["exc"] * 0.003) * st["ataques_por_s"]
+    reducao = min(0.85, (st["dd"] + st["absorcao"] * (1 - st["dd"] / 100)) / 100)
+    resist = (st["hp_max"] + st["defesa"] * 6) / (1 - reducao) * (1 + st["reflexo"] / 200)
+    return ataque, resist
+
+
+ROTULO_STAT = {"dano": "Dano", "defesa": "Defesa", "hp_max": "Vida", "crit": "Crítico %", "exc": "Excelente %",
+               "dd": "Redução %", "reflexo": "Reflexo %", "absorcao": "Absorção %", "velocidade": "Velocidade",
+               "ataques_por_s": "Ataques/s", "nutr_pct": "Nutrientes %"}
+
+
+def comparar(it: dict, p: dict) -> dict:
+    """Simula equipar o item e diz se fica melhor ou pior do que hoje (com as diferenças reais)."""
+    eq = dict(p.get("equipado") or {})
+    classe = p.get("classe", R.CLASSE_INICIAL)
+    pod = R.poder(p.get("resets", 0), p.get("nivel", 1))
+    if it["tipo"] == "anel":  # compara com o pior dos dois pili (ou com o espaço vazio)
+        if not eq.get("anel1") or not eq.get("anel2"):
+            slot = "anel1" if not eq.get("anel1") else "anel2"
+        else:
+            slot = min(("anel1", "anel2"), key=lambda s_: bonus_item(eq[s_]).get("hp", 0) + sum(bonus_item(eq[s_]).values()) * 0.01)
+    else:
+        slot = it["tipo"]
+    motivo = pode_equipar(it, slot, classe, pod)
+    attrs = (p.get("forca", 0), p.get("agilidade", 0), p.get("energia", 0), p.get("vida", 0))
+    kw = {"nivel": p.get("nivel", 1), "classe": classe, "resets": p.get("resets", 0)}
+    antes = R.estatisticas(*attrs, bonus=bonus_total(eq), **kw)
+    novo_eq = {**eq, slot: it}
+    depois = R.estatisticas(*attrs, bonus=bonus_total(novo_eq), **kw)
+    deltas = {}
+    for k in ROTULO_STAT:
+        d = round(depois[k] - antes[k], 2)
+        if abs(d) >= 0.05:
+            deltas[ROTULO_STAT[k]] = d
+    a0, r0 = _forca(antes)
+    a1, r1 = _forca(depois)
+    nota = (a1 - a0) / max(a0, 1) + (r1 - r0) / max(r0, 1)
+    if motivo:
+        veredito = "nao_pode"
+    elif not eq.get(slot):
+        veredito = "melhor"
+    elif nota > 0.005:
+        veredito = "melhor"
+    elif nota < -0.005:
+        veredito = "pior"
+    else:
+        veredito = "igual"
+    return {"veredito": veredito, "slot": slot, "deltas": deltas, "motivo": motivo,
+            "vazio": not eq.get(slot), "nota": round(nota * 100, 1)}
