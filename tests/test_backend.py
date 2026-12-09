@@ -15,7 +15,7 @@ CAD = {"usuario": "Vibrio_07", "email": "a@b.com", "senha": "senha1234", "nascim
 
 def test_regras():
     assert R.abate_necessario(0) == 200 and R.abate_necessario(3) == 260
-    assert R.custo_reset(0) == 500 and R.custo_reset(5) == 1500 and R.custo_reset(25) == 10000
+    assert R.custo_reset(0) == 300 and R.custo_reset(5) == 800 and R.custo_reset(25) == 5000
     assert R.pontos_por_reset(0) == 120 and R.pontos_por_reset(10) == 170
     # nível (MU): 1 no começo, máximo com a barra cheia
     assert R.nivel_de(0, 0) == 1 and R.nivel_de(200, 0) == R.NIVEL_MAX and R.nivel_de(199, 0) == R.NIVEL_MAX - 1
@@ -52,7 +52,7 @@ def test_fluxo_conta_reset_ranking():
         p = c.get("/api/personagem", headers=H(tok)).json()
         assert p["nivel"] == R.NIVEL_MAX and p["pontos_livres"] == (R.NIVEL_MAX - 1) * R.PONTOS_POR_NIVEL  # pontos dos níveis
         p = c.post("/api/personagem/resetar", headers=H(tok)).json()
-        assert p["resets"] == 1 and p["pontos_livres"] == 220 and p["forca"] == 0 and p["nutrientes"] == 100 and p["pontos_abate"] == 0
+        assert p["resets"] == 1 and p["pontos_livres"] == 220 and p["forca"] == 0 and p["nutrientes"] == 300 and p["pontos_abate"] == 0
         assert p["nivel"] == 1 and p["pontos_apos_reset"] == R.pontos_apos_reset(2)
         assert p["abate_necessario"] == 220
         rk = c.get("/api/ranking").json()
@@ -209,7 +209,7 @@ def test_bichos_nascem_na_zona_certa():
     assert len(m.monstros) == sum(R.MONSTROS_QTD.values())
     for mon in m.monstros:
         zona = mon.d.get("zona", mon.tier)
-        assert world.tier_em(mon.x, mon.y) == zona
+        assert world.tier_em(mon.x, mon.y, mon.mapa) == zona
         assert 0 < mon.x < R.MUNDO_L and 0 < mon.y < R.MUNDO_A
 
 

@@ -30,32 +30,40 @@ TIPO_DO_SLOT = {"arma": "arma", "armadura": "armadura", "escudo": "escudo", "asa
                 "pendente": "pendente", "anel1": "anel", "anel2": "anel"}
 
 NOMES = {
-    ("arma", "corpo"): ["Toxina Serrilhada", "Exotoxina Afiada", "Lâmina de Hemolisina", "Toxina Necrosante", "Superantígeno"],
-    ("arma", "magia"): ["Vesícula Tóxica", "Bastão de Endotoxina", "Cetro de Lipopolissacarídeo", "Orbe Botulínico", "Cajado Tetânico"],
-    ("arma", "distancia"): ["Pilus Atirador", "Arco de Fímbria", "Lançador de Ácido", "Besta de Bacteriocina", "Arco Fágico"],
-    ("armadura", None): ["Membrana Simples", "Parede de Peptidoglicano", "Parede Espessa", "Parede Micólica", "Carapaça de Esporo"],
-    ("escudo", None): ["Cápsula Fina", "Cápsula Viscosa", "Cápsula Polissacarídica", "Biofilme Denso", "Escudo de Esporo"],
-    ("pendente", None): ["Plasmídeo Pequeno", "Plasmídeo de Virulência", "Plasmídeo R", "Plasmídeo Conjugativo", "Megaplasmídeo"],
-    ("anel", None): ["Pili Curto", "Pili de Adesão", "Pili Tipo IV", "Pili Sexual", "Pili Ancestral"],
+    ("arma", "corpo"): ["Toxina Serrilhada", "Exotoxina Afiada", "Lâmina de Hemolisina", "Toxina Necrosante", "Superantígeno",
+                        "Toxina Shiga", "Lâmina Tuberculosa", "Toxina KPC"],
+    ("arma", "magia"): ["Vesícula Tóxica", "Bastão de Endotoxina", "Cetro de Lipopolissacarídeo", "Orbe Botulínico", "Cajado Tetânico",
+                        "Cetro Entérico", "Orbe Pulmonar", "Cajado Carbapenêmico"],
+    ("arma", "distancia"): ["Pilus Atirador", "Arco de Fímbria", "Lançador de Ácido", "Besta de Bacteriocina", "Arco Fágico",
+                            "Arco de Flagelina", "Besta Micobacteriana", "Arco Resistente"],
+    ("armadura", None): ["Membrana Simples", "Parede de Peptidoglicano", "Parede Espessa", "Parede Micólica", "Carapaça de Esporo",
+                         "Parede Entérica", "Couraça de Cera", "Carapaça Multirresistente"],
+    ("escudo", None): ["Cápsula Fina", "Cápsula Viscosa", "Cápsula Polissacarídica", "Biofilme Denso", "Escudo de Esporo",
+                       "Biofilme Intestinal", "Cápsula Pneumocócica", "Biofilme Hospitalar"],
+    ("pendente", None): ["Plasmídeo Pequeno", "Plasmídeo de Virulência", "Plasmídeo R", "Plasmídeo Conjugativo", "Megaplasmídeo",
+                         "Plasmídeo Entérico", "Plasmídeo de Koch", "Plasmídeo KPC"],
+    ("anel", None): ["Pili Curto", "Pili de Adesão", "Pili Tipo IV", "Pili Sexual", "Pili Ancestral",
+                     "Pili Entérico", "Pili Pulmonar", "Pili Resistente"],
     ("asas", None): ["Flagelo Primitivo", "Flagelo Polar", "Flagelo Peritríquio"],
     # mascotes (os "pets" do MU: Anjo Guardião, Imp e Uniria) — o tier é a espécie
     ("mascote", None): ["Fago Guardião", "Fago Sombrio", "Fago Veloz"],
 }
 ESTILOS = ("corpo", "magia", "distancia")
 
-BASE = {
-    "arma": [8, 22, 50, 110, 230],
-    "armadura": [5, 14, 32, 70, 140],
-    "escudo": [3, 8, 18, 40, 80],
-    "pendente": [3, 6, 9, 12, 16],       # % de dano
-    "anel": [20, 50, 120, 260, 520],     # vida
+BASE = {  # tiers 6 a 8 só caem nos mapas novos (Intestino, Pulmão e UTI)
+    "arma": [8, 22, 50, 110, 230, 340, 480, 660],
+    "armadura": [5, 14, 32, 70, 140, 210, 300, 410],
+    "escudo": [3, 8, 18, 40, 80, 120, 170, 230],
+    "pendente": [3, 6, 9, 12, 16, 20, 25, 31],       # % de dano
+    "anel": [20, 50, 120, 260, 520, 800, 1150, 1600],  # vida
 }
+TIER_MAX = 8
 ASAS = [  # (dano%, absorção%, velocidade)
     (12, 12, 20), (20, 20, 30), (32, 28, 40),
 ]
-REQ_PODER = {1: 0, 2: 20, 3: 100, 4: 400, 5: 900}
+REQ_PODER = {1: 0, 2: 20, 3: 100, 4: 400, 5: 900, 6: 1250, 7: 1600, 8: 2000}  # 50 = 1 reset
 REQ_PODER_ASAS = {1: 100, 2: 400, 3: 900}
-NV_MAX = 11
+NV_MAX = 15  # o Ferreiro sobe até +15
 
 # opções excelentes (as mesmas do MU)
 EXC_OFENSIVAS = {
@@ -80,6 +88,7 @@ CONSUMIVEIS = {
     "enz_vit": {"nome": "Proteína Vital", "tipo": "enzima", "descricao": "Adiciona opção +4 (até +16). 50% de chance; se falhar perde 1 passo. (Jewel of Life)"},
     "enz_caos": {"nome": "Enzima do Caos", "tipo": "enzima", "descricao": "Usada nas combinações da Máquina do Caos (flagelos e +10/+11). (Jewel of Chaos)"},
 }
+CONSUMIVEIS["enz_lig"]["descricao"] += " No Ferreiro, protege o item: se a melhoria falhar, não perde nível."
 
 
 def nome_item(it: dict) -> str:
@@ -102,7 +111,8 @@ def novo_item(tipo: str, tier: int, estilo: str | None = None, nv: int = 0, op: 
 def bonus_item(it: dict) -> dict:
     """Quanto um item soma às estatísticas."""
     b: dict[str, float] = {}
-    t, nv, op, tipo = it["tier"], it.get("nv", 0), it.get("op", 0), it["tipo"]
+    t, op, tipo = it["tier"], it.get("op", 0), it["tipo"]
+    nv = it.get("nv", 0) + max(0, it.get("nv", 0) - 9)  # de +10 a +15 cada nível vale em dobro (como no MU)
     mult = 1.25 if it.get("exc") else 1.0  # mutante tem base maior (como o Excellent)
     if tipo == "arma":
         b["dano"] = BASE["arma"][t - 1] * mult + nv * (2 + t) + op * 4 * t
@@ -248,18 +258,62 @@ def aplicar_enzima(it: dict, enz: str, rng: random.Random | None = None) -> tupl
     raise ValueError("Essa enzima não se usa direto no item (use na Máquina do Caos).")
 
 
+# ───────── Ferreiro: melhorar o item de +0 até +15 (pago com nutrientes) ─────────
+CHANCE_MELHORAR = {7: 85, 8: 75, 9: 65, 10: 55, 11: 50, 12: 45, 13: 40, 14: 35, 15: 30}  # até +6 é 100%
+
+
+def custo_melhorar(it: dict) -> int:
+    """Nutrientes para levar o item ao próximo nível. Itens melhores custam mais."""
+    nv = it.get("nv", 0)
+    return int(round(150 * it["tier"] ** 1.3 * (nv + 1) ** 1.6, -1))
+
+
+def chance_melhorar(it: dict) -> int:
+    alvo = it.get("nv", 0) + 1
+    return min(100, CHANCE_MELHORAR.get(alvo, 100) + (10 if it.get("sorte") and alvo > 6 else 0))
+
+
+def info_melhorar(it: dict) -> dict | None:
+    """O que a tela do Ferreiro mostra. None = esse item não melhora."""
+    if it["tipo"] == "mascote" or it.get("nv", 0) >= NV_MAX:
+        return None
+    alvo = it.get("nv", 0) + 1
+    return {"de": it.get("nv", 0), "para": alvo, "custo": custo_melhorar(it), "chance": chance_melhorar(it),
+            "perde": alvo > 6}
+
+
+def melhorar(it: dict, proteger: bool = False, rng: random.Random | None = None) -> tuple[bool, str]:
+    """Muda o item no lugar. Até +6 sempre funciona. Do +7 em diante pode falhar: perde 1 nível,
+    a não ser que use 1 Enzima de Ligação como proteção. Lança ValueError se não pode."""
+    rng = rng or random
+    if it["tipo"] == "mascote":
+        raise ValueError("Mascotes não melhoram no Ferreiro.")
+    nv = it.get("nv", 0)
+    if nv >= NV_MAX:
+        raise ValueError(f"O item já está no máximo (+{NV_MAX}).")
+    chance = chance_melhorar(it)
+    if rng.random() * 100 < chance:
+        it["nv"] = nv + 1
+        return True, f"Sucesso! Item agora +{it['nv']}."
+    if proteger:
+        return False, f"Falhou… mas a Enzima de Ligação protegeu: continua +{nv}."
+    it["nv"] = max(0, nv - 1)
+    return False, f"Falhou… o item caiu para +{it['nv']}."
+
+
 # ───────── drops ─────────
 def gerar_drops(tipo_monstro: int, rng: random.Random | None = None) -> list[dict]:
     """O que cai quando o bicho morre: lista de {'item': {...}} ou {'cons': codigo, 'qtd': n}."""
     rng = rng or random
     m = R.MONSTROS[tipo_monstro]
-    zona = m["zona"]
+    tier = R.tier_do_monstro(tipo_monstro)
+    zona = min(m["zona"], 8)  # as chances crescem com a zona, até um limite
     chefe = m.get("chefe")
     saida: list[dict] = []
     rolagens = 6 if chefe else 1
     forte = chefe or zona >= 4  # bichos difíceis e chefe dão coisa melhor (mas nunca "Full" como a loja)
     for _ in range(rolagens):
-        if rng.random() < (1.0 if chefe else 0.05 + 0.01 * zona):
+        if rng.random() < (1.0 if chefe else 0.05 + 0.01 * min(zona, 7)):
             tipo = rng.choice(["arma", "arma", "armadura", "escudo", "pendente", "anel"])
             exc = []
             if rng.random() < (0.5 if chefe else 0.04 + 0.01 * zona):
@@ -267,7 +321,7 @@ def gerar_drops(tipo_monstro: int, rng: random.Random | None = None) -> list[dic
                 exc = rng.sample(pool, 2 if rng.random() < (0.5 if chefe else 0.25) else 1)  # no máximo 2 opções
             nv = rng.choice([3, 4, 5, 6]) if chefe else rng.choice([0, 0, 1, 2, 3, 4] if forte else [0, 0, 0, 1, 2, 3])
             op = rng.choice([1, 2]) if chefe else (1 if rng.random() < (0.3 if forte else 0.15) else 0)
-            saida.append({"item": novo_item(tipo, zona, nv=nv, op=op, sorte=rng.random() < (0.3 if chefe else 0.08), exc=exc)})
+            saida.append({"item": novo_item(tipo, tier, nv=nv, op=op, sorte=rng.random() < (0.3 if chefe else 0.08), exc=exc)})
         tabela = [("pocao_p", 0.10 if zona <= 2 else 0.04), ("pocao_m", 0.02 + 0.015 * zona), ("pocao_g", 0.01 * max(0, zona - 2)),
                   ("arr_veneno", 0.02), ("arr_gelo", 0.015), ("arr_protecao", 0.01),
                   ("enz_lig", 0.008 * zona), ("enz_mut", 0.004 * zona), ("enz_vit", 0.003 * zona), ("enz_caos", 0.005 * zona)]
@@ -282,7 +336,7 @@ NPCS = {
     "mercador": {"nome": "Mercador Ribossomo", "icone": "🧪", "dx": -150, "dy": -70,
                  "fala": "Poções fresquinhas! Também compro o que você não quer."},
     "ferreiro": {"nome": "Ferreira Membrana", "icone": "⚒️", "dx": 150, "dy": -70,
-                 "fala": "Toxinas, paredes e cápsulas para quem está começando."},
+                 "fala": "Melhoro seus itens até +15. Também vendo equipamentos para quem está começando."},
     "caos": {"nome": "Máquina do Caos", "icone": "🌀", "dx": 0, "dy": 135,
              "fala": "Combine itens e enzimas. Cuidado: pode falhar!"},
     "cientista": {"nome": "Cientista Pasteur", "icone": "📜", "dx": -150, "dy": 80,
@@ -302,7 +356,7 @@ def loja_npc(npc: str) -> list[dict]:
         return lista
     if npc == "ferreiro":
         lista = []
-        for tier in (1, 2, 3, 4, 5):
+        for tier in (1, 2, 3, 4, 5):  # o Ferreiro só faz itens comuns até o nível 5
             for tipo, estilo in [("arma", "corpo"), ("arma", "magia"), ("arma", "distancia"), ("armadura", None),
                                  ("escudo", None), ("pendente", None), ("anel", None)]:
                 it = novo_item(tipo, tier, estilo)
@@ -315,17 +369,17 @@ def loja_npc(npc: str) -> list[dict]:
 # ───────── Máquina do Caos ─────────
 RECEITAS_CAOS = {
     "flagelo1": {"nome": "Flagelo Primitivo (asas nível 1)",
-                 "pede": "1 Enzima do Caos + 1 item +4 (ou mais) com opção + 20.000 nutrientes",
-                 "nutrientes": 20000},
+                 "pede": "1 Enzima do Caos + 1 item +4 (ou mais) com opção + 10.000 nutrientes",
+                 "nutrientes": 10000},
     "flagelo2": {"nome": "Flagelo Polar (asas nível 2)",
-                 "pede": "Flagelo Primitivo +4 + 1 item Mutante +7 com opção + 1 Enzima do Caos + 100.000 nutrientes. Chance 40%",
-                 "nutrientes": 100000},
+                 "pede": "Flagelo Primitivo +4 + 1 item Mutante +7 com opção + 1 Enzima do Caos + 50.000 nutrientes. Chance 40%",
+                 "nutrientes": 50000},
     "flagelo3": {"nome": "Flagelo Peritríquio (asas nível 3)",
-                 "pede": "Flagelo Polar +9 + 1 item Mutante tier 4+ +9 com opção + 2 Caos + 3 Ligação + 3 Mutagênica + 300.000 nutrientes. Chance 35%",
-                 "nutrientes": 300000},
+                 "pede": "Flagelo Polar +9 + 1 item Mutante tier 4+ +9 com opção + 2 Caos + 3 Ligação + 3 Mutagênica + 150.000 nutrientes. Chance 35%",
+                 "nutrientes": 150000},
     "mais10": {"nome": "Item +10 / +11",
-               "pede": "1 item +9 (ou +10) + 1 Caos + 1 Ligação + 1 Mutagênica + 50.000 nutrientes. Chance 60% (Mutante 50%); se falhar volta para +0",
-               "nutrientes": 50000},
+               "pede": "1 item +9 (ou +10) + 1 Caos + 1 Ligação + 1 Mutagênica + 25.000 nutrientes. Chance 60% (Mutante 50%); se falhar volta para +0",
+               "nutrientes": 25000},
 }
 
 
@@ -402,22 +456,24 @@ def combinar(receita: str, itens: list[dict], cons: dict, nutrientes: int, rng: 
 
 
 # ───────── loja de créditos (dinheiro de verdade, liberado pelo dono) ─────────
-# Itens "Full": todas as 4 opções Mutantes + Sorte + opção +16. Melhor que qualquer drop
-# (drops têm no máximo 2 opções). Preço fixo, sem sorteio.
-PRECO_FULL = {1: 60, 2: 100, 3: 160, 4: 250, 5: 400}
+# Itens "Full": todas as 4 opções Mutantes + Sorte + opção +16 e já vêm +9.
+# Regra: um Full SEMPRE é melhor que qualquer drop do mesmo nível (drops vêm no máximo +7
+# e com no máximo 2 opções). Preço fixo, sem sorteio.
+FULL_NV = 9
+PRECO_FULL = {1: 60, 2: 100, 3: 160, 4: 250, 5: 400, 6: 600, 7: 850, 8: 1200}
 PRECO_FLAGELO = {1: 300, 2: 600, 3: 1000}
 
 
 def item_full(tipo: str, tier: int, estilo: str | None = None) -> dict:
     pool = list(EXC_OFENSIVAS if tipo in OFENSIVOS else EXC_DEFENSIVAS)
-    it = novo_item(tipo, tier, estilo, nv=0, op=4, sorte=True, exc=pool)
+    it = novo_item(tipo, tier, estilo, nv=FULL_NV, op=4, sorte=True, exc=pool)
     it["full"] = True
     return it
 
 
 def catalogo_creditos() -> list[dict]:
     lista = []
-    for tier in range(1, 6):
+    for tier in range(1, TIER_MAX + 1):
         for tipo, estilo in [("arma", "corpo"), ("arma", "magia"), ("arma", "distancia"), ("armadura", None),
                              ("escudo", None), ("pendente", None), ("anel", None)]:
             it = item_full(tipo, tier, estilo)

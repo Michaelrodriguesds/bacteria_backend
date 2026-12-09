@@ -157,7 +157,7 @@ def _atualizar_evento():
         if codigo == "invasao":
             mundo.invasao_dourada()
             for pid in list(conexoes):
-                _sistema(pid, "⚠️ INVASÃO DOURADA! 5 bactérias douradas apareceram, uma em cada zona. Caçe antes que sumam!")
+                _sistema(pid, "⚠️ INVASÃO DOURADA! Bactérias douradas apareceram em cada zona da Placa e nos mapas novos. Cace antes que sumam!")
         elif any(m.dourado for m in mundo.monstros):
             mundo.fim_invasao()
     mundo.evento_nome = nome
@@ -217,7 +217,10 @@ async def garantir_loop():
 
 def info_mundo() -> dict:
     return {"l": R.MUNDO_L, "a": R.MUNDO_A, "seg": R.ZONA_SEGURA, "zonas": R.ZONAS,
-            "mons": {k: {"nome": v["nome"], "r": v["r"], "chefe": bool(v.get("chefe")), "zona": v["zona"]}
+            "mapas": [{"id": k, "nome": v["nome"], "req": v["req"], "zonas": v["zonas"], "descricao": v["descricao"]}
+                      for k, v in R.MAPAS.items()],
+            "mons": {k: {"nome": v["nome"], "r": v["r"], "chefe": bool(v.get("chefe")), "zona": v["zona"],
+                         "tier": R.tier_do_monstro(k)}
                      for k, v in R.MONSTROS.items()},
             "npcs": [{"cod": k, "nome": v["nome"], "icone": v["icone"], "fala": v["fala"],
                       "x": world.npc_pos(k)[0], "y": world.npc_pos(k)[1]} for k, v in I.NPCS.items()],
@@ -276,6 +279,10 @@ async def ws_mundo(ws: WebSocket):
             elif isinstance(m, dict) and m.get("t") == "party" and isinstance(m.get("acao"), str):
                 alvo = m.get("alvo")
                 mundo.party(pid, m["acao"], str(alvo)[:40] if alvo else None)
+            elif isinstance(m, dict) and m.get("t") == "mapa":
+                erro = mundo.teleportar(pid, m.get("id"))
+                if erro:
+                    enviar(pid, {"t": "aviso", "msg": erro})
             elif isinstance(m, dict) and m.get("t") == "chat":
                 await chat(pid, m)
             elif isinstance(m, dict) and m.get("t") == "troca" and isinstance(m.get("acao"), str):
@@ -347,7 +354,7 @@ async def chat(pid: str, m: dict):
             return
         destino = {pid, alvo.id}
     elif canal == "perto":
-        destino = {o.id for o in mundo.jogadores.values() if world._dist(j.x, j.y, o.x, o.y) <= CHAT_RAIO}
+        destino = {o.id for o in mundo.jogadores.values() if o.mapa == j.mapa and world._dist(j.x, j.y, o.x, o.y) <= CHAT_RAIO}
     elif canal == "geral":
         destino = set(mundo.jogadores)
     elif canal == "grupo":
@@ -415,7 +422,7 @@ async def troca(pid: str, m: dict):
             return aviso("Jogador não encontrado.")
         if pid in _troca_de or o.id in _troca_de:
             return aviso("Um de vocês já está em uma troca.")
-        if world._dist(j.x, j.y, o.x, o.y) > TROCA_DIST:
+        if o.mapa != j.mapa or world._dist(j.x, j.y, o.x, o.y) > TROCA_DIST:
             return aviso("Chegue mais perto para trocar.")
         _convites_troca[o.id] = (pid, time.monotonic() + TROCA_CONVITE_S)
         enviar(o.id, {"t": "troca_convite", "de": j.nome})
@@ -482,7 +489,7 @@ async def _executar_troca(tid: int):
             enviar(p, {"t": "troca_fim", "msg": msg})
 
     ja, jb = mundo.jogadores.get(a), mundo.jogadores.get(b)
-    if not ja or not jb or world._dist(ja.x, ja.y, jb.x, jb.y) > TROCA_DIST * 1.5:
+    if not ja or not jb or ja.mapa != jb.mapa or world._dist(ja.x, ja.y, jb.x, jb.y) > TROCA_DIST * 1.5:
         return fim("Troca cancelada: vocês se afastaram.")
     await flush(a)
     await flush(b)

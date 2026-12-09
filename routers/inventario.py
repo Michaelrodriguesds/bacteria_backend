@@ -167,6 +167,48 @@ async def usar_enzima(dados: EnzimaIn, conta: dict = Depends(conta_logada)):
     return {**_resumo(await personagens_col.find_one({"id": p["id"]})), "ok": ok, "msg": msg, "item": I.publico(novo)}
 
 
+class MelhorarIn(BaseModel):
+    uid: str = Field(min_length=4, max_length=40)
+    proteger: bool = False
+
+
+@router.post("/npc/melhorar")
+async def melhorar(dados: MelhorarIn, conta: dict = Depends(conta_logada)):
+    """Ferreiro: sobe o item +1 (até +15) pagando nutrientes. Funciona na bolsa ou equipado."""
+    p = await _doc(conta)
+    if not realtime.perto_de_npc(p["id"], "ferreiro"):
+        raise HTTPException(400, "Chegue perto da Ferreira para melhorar itens.")
+    onde, it = _achar(p, dados.uid)
+    info = I.info_melhorar(it)
+    if not info:
+        raise HTTPException(400, "Esse item não pode ser melhorado.")
+    custo = info["custo"]
+    if p.get("nutrientes", 0) < custo:
+        raise HTTPException(400, f"Faltam nutrientes: precisa de {custo}.")
+    proteger = dados.proteger and info["perde"]
+    if proteger and (p.get("consumiveis") or {}).get("enz_lig", 0) < 1:
+        raise HTTPException(400, "Você não tem Enzima de Ligação para proteger.")
+    novo = dict(it)
+    try:
+        ok, msg = I.melhorar(novo, proteger)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if onde == "inv":
+        set_ = {"inventario": [novo if i["uid"] == it["uid"] else i for i in p["inventario"]]}
+    else:
+        eq = dict(p["equipado"])
+        eq[onde] = novo
+        set_ = {"equipado": eq}
+    inc = {"nutrientes": -custo}
+    filtro = {"nutrientes": {"$gte": custo}}
+    if proteger:
+        inc["consumiveis.enz_lig"] = -1
+        filtro["consumiveis.enz_lig"] = {"$gte": 1}
+    await _salvar(p, set_, inc, filtro)
+    return {**_resumo(await personagens_col.find_one({"id": p["id"]})), "ok": ok, "msg": msg,
+            "item": {**I.publico(novo), "melhorar": I.info_melhorar(novo)}}
+
+
 # ───────── NPCs ─────────
 @router.get("/npc/{npc}")
 async def npc(npc: str, conta: dict = Depends(conta_logada)):
@@ -178,6 +220,12 @@ async def npc(npc: str, conta: dict = Depends(conta_logada)):
         if l.get("item"):
             l["item"] = {**l["item"], "comp": I.comparar(l["item"], p)}
     saida = {"npc": {"codigo": npc, **I.NPCS[npc]}, "loja": loja, **_resumo(p)}
+    if npc == "ferreiro":  # itens que dá para melhorar (bolsa + equipados)
+        eq = p.get("equipado") or {}
+        lista = [(i, "bolsa") for i in p.get("inventario") or []] + [(eq[s_], "equipado") for s_ in I.SLOTS if eq.get(s_)]
+        saida["melhorar"] = [{**I.publico(i), "onde": onde, "melhorar": I.info_melhorar(i)} for i, onde in lista
+                             if I.info_melhorar(i)]
+        saida["enz_lig"] = (p.get("consumiveis") or {}).get("enz_lig", 0)
     if npc == "caos":
         saida["receitas"] = [{"codigo": k, **v} for k, v in I.RECEITAS_CAOS.items()]
     return saida

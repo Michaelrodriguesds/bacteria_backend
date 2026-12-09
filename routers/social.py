@@ -27,21 +27,31 @@ async def _p(conta: dict) -> dict:
 
 
 # ───────────────────────── missões diárias ─────────────────────────
+# (resets mínimos, zona) — segue as camadas: Placa (1-5), Intestino (6-7), Pulmão (8-9), UTI (10-11)
+ZONA_POR_RESET = [(0, 1), (1, 2), (3, 3), (8, 4), (14, 5), (18, 6), (21, 7), (24, 8), (28, 9), (32, 10), (36, 11)]
+ZONA_MAX = 11
+
+
 def zona_alvo(resets: int) -> int:
-    return 1 + sum(resets >= x for x in (1, 3, 8, 18))
+    return max(z for r, z in ZONA_POR_RESET if resets >= r)
+
+
+def nome_zona(z: int) -> str:
+    mp = R.mapa_da_zona(z)
+    return f"Zona {z}" + (f" ({R.MAPAS[mp]['nome']})" if mp else "")
 
 
 def missoes_do_dia(p: dict) -> list[dict]:
     z = zona_alvo(p.get("resets", 0))
     lista = [
-        {"id": "m1", "titulo": f"Mate 40 bichos da Zona {z}", "chave": f"z{z}", "alvo": 40,
+        {"id": "m1", "titulo": f"Mate 40 bichos da {nome_zona(z)}", "chave": f"z{z}", "alvo": 40,
          "recompensa": {"nutrientes": 150 * z, "consumiveis": {"pocao_m": 3}}},
     ]
-    if z < 5:
-        lista.append({"id": "m2", "titulo": f"Desafio: mate 25 bichos da Zona {z + 1}", "chave": f"z{z + 1}", "alvo": 25,
+    if z < ZONA_MAX:
+        lista.append({"id": "m2", "titulo": f"Desafio: mate 25 bichos da {nome_zona(z + 1)}", "chave": f"z{z + 1}", "alvo": 25,
                       "recompensa": {"nutrientes": 300 * z, "consumiveis": {"enz_lig": 1}}})
     else:
-        lista.append({"id": "m2", "titulo": "Ajude a derrotar a Superbactéria", "chave": "chefe", "alvo": 1,
+        lista.append({"id": "m2", "titulo": "Ajude a derrotar a Superbactéria KPC (UTI)", "chave": "chefe", "alvo": 1,
                       "recompensa": {"nutrientes": 3000, "consumiveis": {"enz_caos": 1, "enz_lig": 2}}})
     lista.append({"id": "m3", "titulo": "Mate 120 bichos em qualquer zona", "chave": "total", "alvo": 120,
                   "recompensa": {"nutrientes": 500 * z, "consumiveis": {"enz_mut": 1}}})
@@ -50,7 +60,7 @@ def missoes_do_dia(p: dict) -> list[dict]:
     valido = diario.get("dia") == hoje
     for m in lista:
         if m["chave"] == "total":
-            prog = sum(diario.get(f"z{i}", 0) for i in range(1, 6)) if valido else 0
+            prog = sum(diario.get(f"z{i}", 0) for i in range(1, ZONA_MAX + 1)) if valido else 0
         else:
             prog = diario.get(m["chave"], 0) if valido else 0
         m["progresso"] = min(prog, m["alvo"])

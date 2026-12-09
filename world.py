@@ -57,6 +57,8 @@ class Jogador:
         self.buffs: dict[str, tuple[float, dict]] = {}
         self.veneno: list[list] = []  # [dps, ate, proximo_tick, dono_id]
         self.aviso_bolsa = 0.0
+        self.mapa = 0            # em qual mapa (camada) está
+        self.combate_t = -99.0   # última vez que bateu ou apanhou (para o teleporte)
         self.atualizar(doc)
         self.hp = self.hp_max
         self.fol = float(self.st["folego_max"])
@@ -141,7 +143,9 @@ class Monstro:
         if dourado:  # Invasão Dourada: mais forte e dá muito mais
             self.d = {**self.d, "nome": self.d["nome"] + " Dourado", "hp": self.d["hp"] * 6, "def": round(self.d["def"] * 1.2),
                       "pontos": self.d["pontos"] * 5, "nutrientes": self.d["nutrientes"] * 10, "r": round(self.d["r"] * 1.3), "regen": 0.0}
-        self.tier = self.d["zona"]
+        self.zona = self.d["zona"]
+        self.tier = self.zona  # compatibilidade
+        self.mapa = R.mapa_da_zona(self.zona)
         self.hp_max = self.d["hp"]
         self.hp = self.d["hp"]
         self.morto_ate = 0.0
@@ -149,7 +153,7 @@ class Monstro:
         self.contrib: set[str] = set()
         self.veneno: list[list] = []
         self.congelado_ate = 0.0
-        self.x, self.y = ponto_na_zona(self.tier)
+        self.x, self.y = ponto_na_zona(self.zona)
         self.casa = (self.x, self.y)
 
 
@@ -163,18 +167,20 @@ def distancia_centro(x, y):
     return _dist(x, y, R.ZONA_SEGURA["x"], R.ZONA_SEGURA["y"])
 
 
-def tier_em(x, y) -> int:
+def tier_em(x, y, mapa: int = 0) -> int:
     d = distancia_centro(x, y)
-    for raio, tier in R.ZONAS:
+    zonas = R.MAPAS[mapa]["zonas"]
+    for raio, tier in zonas:
         if d <= raio:
             return tier
-    return R.ZONAS[-1][1]
+    return zonas[-1][1]
 
 
-def ponto_na_zona(tier: int):
-    i = tier - 1
-    interno = R.ZONA_SEGURA["r"] + 60 if i == 0 else R.ZONAS[i - 1][0] + 20
-    externo = R.ZONAS[i][0] - 20
+def ponto_na_zona(zona: int):
+    zonas = R.MAPAS[R.mapa_da_zona(zona)]["zonas"]
+    i = next(k for k, (_, z) in enumerate(zonas) if z == zona)
+    interno = R.ZONA_SEGURA["r"] + 60 if i == 0 else zonas[i - 1][0] + 20
+    externo = zonas[i][0] - 20
     for _ in range(300):
         x = random.uniform(60, R.MUNDO_L - 60)
         y = random.uniform(60, R.MUNDO_A - 60)
@@ -249,13 +255,47 @@ class Mundo:
             j.querArr = arr
 
     def invasao_dourada(self) -> int:
-        """5 bactérias douradas, uma por zona (como a Golden Invasion do MU)."""
+        """Bactérias douradas: uma por zona da Placa e uma em cada mapa novo (Golden Invasion do MU)."""
         self.fim_invasao()
         prox = max((m.id for m in self.monstros), default=0) + 1000
-        for zona in range(1, 6):
+        zonas = [1, 2, 3, 4, 5, 6, 8, 10]
+        for zona in zonas:
             tipo = next(k for k, v in R.MONSTROS.items() if v["zona"] == zona and not v.get("chefe"))
             self.monstros.append(Monstro(prox + zona, tipo, dourado=True))
-        return 5
+        return len(zonas)
+
+    # ───────── teleporte entre mapas (o /move do MU) ─────────
+    def teleportar(self, pid: str, mapa) -> str | None:
+        """Leva o jogador para a zona segura de outro mapa. Retorna o motivo se não puder."""
+        j = self.jogadores.get(pid)
+        if not j:
+            return "Você não está no jogo."
+        try:
+            mapa = int(mapa)
+        except (TypeError, ValueError):
+            return "Mapa inválido."
+        if mapa not in R.MAPAS:
+            return "Mapa inválido."
+        m = R.MAPAS[mapa]
+        if j.resets < m["req"]:
+            return f"{m['nome']} abre com {m['req']} resets (você tem {j.resets})."
+        if j.morto_ate:
+            return "Espere renascer."
+        if mapa == j.mapa:
+            return f"Você já está em {m['nome']}."
+        espera = R.TELEPORTE_CD_S - (self.t - j.combate_t)
+        if espera > 0:
+            return f"Você está em luta. Fique {math.ceil(espera)} s sem lutar para viajar."
+        j.mapa = mapa
+        j.x, j.y = spawn_seguro()
+        j.invuln_ate = self.t + INVULN_S
+        j.veneno = []
+        j.eventos.append({"e": "mapa", "mp": mapa, "nome": m["nome"]})
+        return None
+
+    def _efeito(self, j: Jogador, fx: dict):
+        fx["mp"] = j.mapa
+        self.efeitos.append(fx)
 
     def fim_invasao(self):
         self.monstros = [m for m in self.monstros if not m.dourado]
@@ -366,7 +406,7 @@ class Mundo:
             return
         if cod == "arr_protecao":
             j.buffs["protecao"] = (self.t + a["dur"], {"dd": a["dd"]})
-            self.efeitos.append({"f": "protecao", "x": round(j.x), "y": round(j.y), "r": 45})
+            self._efeito(j, {"f": "protecao", "x": round(j.x), "y": round(j.y), "r": 45})
             j.eventos.append({"e": "aviso", "msg": f"Proteção: -{a['dd']}% de dano por {a['dur']} s"})
         else:
             if seguro:
@@ -379,7 +419,7 @@ class Mundo:
             if not self._gastar(j, R.CUSTO_ARREMESSO):
                 return
             alvo, x, y, _ = perto
-            self.efeitos.append({"f": "frasco", "x": round(j.x), "y": round(j.y), "x2": round(x), "y2": round(y),
+            self._efeito(j, {"f": "frasco", "x": round(j.x), "y": round(j.y), "x2": round(x), "y2": round(y),
                                  "m": 1 if cod == "arr_gelo" else 0})
             if cod == "arr_veneno":
                 alvo.veneno.append([15 + j.st["dano"] * 0.5, self.t + a["dur"], self.t + 1.0, j.id])
@@ -492,10 +532,10 @@ class Mundo:
     # ───────── alvos ─────────
     def _inimigos(self, j: Jogador):
         for m in self.monstros:
-            if not m.morto_ate and m.hp > 0:
+            if not m.morto_ate and m.hp > 0 and m.mapa == j.mapa:
                 yield m, m.x, m.y, m.d["r"]
         for o in self.jogadores.values():
-            if o is j or o.morto_ate or self.t < o.invuln_ate or na_zona_segura(o.x, o.y):
+            if o is j or o.mapa != j.mapa or o.morto_ate or self.t < o.invuln_ate or na_zona_segura(o.x, o.y):
                 continue
             if (j.guilda and o.guilda == j.guilda) or self.mesmo_grupo(j, o):
                 continue  # mesma guilda ou mesmo grupo não se ataca
@@ -538,13 +578,13 @@ class Mundo:
             d = _dist(j.x, j.y, x, y) or 1
             j.fx, j.fy = (x - j.x) / d, (y - j.y) / d
         if j.c["ataque"] == "corpo":
-            self.efeitos.append({"f": "corte", "x": round(j.x), "y": round(j.y), "a": round(math.atan2(j.fy, j.fx), 2), "r": alcance})
+            self._efeito(j, {"f": "corte", "x": round(j.x), "y": round(j.y), "a": round(math.atan2(j.fy, j.fx), 2), "r": alcance})
             for alvo, x, y, r in list(self._inimigos(j)):
                 if self._no_cone(j, x, y, r, alcance):
                     self._acertar(j, alvo, j.st["dano"])
         elif perto:
             alvo, x, y, _ = perto
-            self.efeitos.append({"f": "tiro", "x": round(j.x), "y": round(j.y), "x2": round(x), "y2": round(y),
+            self._efeito(j, {"f": "tiro", "x": round(j.x), "y": round(j.y), "x2": round(x), "y2": round(y),
                                  "m": 1 if j.c["ataque"] == "magia" else 0})
             self._acertar(j, alvo, j.st["dano"])
 
@@ -569,25 +609,25 @@ class Mundo:
         if tipo in ("area", "enxame", "explosao"):
             if tipo == "explosao":
                 j.invuln_ate = self.t + sk["invuln"]
-            self.efeitos.append({"f": tipo, **fx})
+            self._efeito(j, {"f": tipo, **fx})
             tp = "magia" if tipo == "enxame" else None
             for alvo, *_ in self._na_area(j, sk["raio"]):
                 self._acertar(j, alvo, base, tp)
         elif tipo == "veneno":
-            self.efeitos.append({"f": "veneno", **fx})
+            self._efeito(j, {"f": "veneno", **fx})
             dps = j.st["dano"] * sk["dps"]
             for alvo, *_ in self._na_area(j, sk["raio"]):
                 self._acertar(j, alvo, j.st["dano"] * sk["mult"], "magia")
                 alvo.veneno.append([dps, self.t + sk["dur"], self.t + 1.0, j.id])
         elif tipo == "cura":
-            self.efeitos.append({"f": "cura", **fx})
+            self._efeito(j, {"f": "cura", **fx})
             valor = 20 + j.st["energia_total"] * 0.6 + j.hp_max * 0.08
             for o in self.jogadores.values():  # cura você e todos os jogadores por perto
-                if not o.morto_ate and _dist(j.x, j.y, o.x, o.y) <= sk["raio"]:
+                if not o.morto_ate and o.mapa == j.mapa and _dist(j.x, j.y, o.x, o.y) <= sk["raio"]:
                     o.curar(valor, "skill")
         elif tipo == "escudo":
             j.buffs["escudo"] = (self.t + sk["dur"], {"dd": sk["dd"], "reflexo": sk["reflexo"]})
-            self.efeitos.append({"f": "escudo", **fx, "r": 40})
+            self._efeito(j, {"f": "escudo", **fx, "r": 40})
             j.eventos.append({"e": "aviso", "msg": f"{sk['nome']}: -{sk['dd']}% de dano e reflete {sk['reflexo']}%"})
 
     # ───────── dano em monstro ─────────
@@ -615,7 +655,8 @@ class Mundo:
             ganhadores = [self.jogadores[p] for p in m.contrib if p in self.jogadores]
         elif j and j.id in self.jogadores:
             # party: o abate é dividido entre quem está perto, com bônus por membro (como no MU)
-            ganhadores = [g for g in self._membros(j) if not g.morto_ate and _dist(g.x, g.y, m.x, m.y) <= R.PARTY_RAIO]
+            ganhadores = [g for g in self._membros(j) if not g.morto_ate and g.mapa == m.mapa
+                          and _dist(g.x, g.y, m.x, m.y) <= R.PARTY_RAIO]
             if j not in ganhadores:
                 ganhadores.append(j)
             n = len(ganhadores)
@@ -641,19 +682,22 @@ class Mundo:
         if m.dourado:
             if m in self.monstros:
                 self.monstros.remove(m)  # dourado não renasce
-            for drop in I.gerar_drops_dourado(d["zona"]):
-                self.soltar(m.x + random.uniform(-30, 30), m.y + random.uniform(-30, 30), drop, dono)
+            for drop in I.gerar_drops_dourado(R.tier_do_monstro(m.tipo)):
+                self.soltar(m.x + random.uniform(-30, 30), m.y + random.uniform(-30, 30), drop, dono, m.mapa)
             for o in self.jogadores.values():
                 o.eventos.append({"e": "aviso", "msg": f"★ {j.nome if j else 'Alguém'} derrotou o {d['nome']}!"})
             return
         for drop in I.gerar_drops(m.tipo):
-            self.soltar(m.x + random.uniform(-25, 25), m.y + random.uniform(-25, 25), drop, dono)
+            self.soltar(m.x + random.uniform(-25, 25), m.y + random.uniform(-25, 25), drop, dono, m.mapa)
 
     # ───────── dano em jogador ─────────
     def _ferir_jogador(self, atacante: Jogador | None, o: Jogador, dano: float, tipo: str = "normal",
                        monstro: Monstro | None = None, sem_defesa=False, sem_reflexo=False):
         if o.morto_ate or self.t < o.invuln_ate:
             return
+        o.combate_t = self.t
+        if atacante:
+            atacante.combate_t = self.t
         if not sem_defesa:
             dano = R.dano_final(dano, o.st["defesa"])
         esc = o.buff("escudo", self.t)
@@ -703,7 +747,7 @@ class Mundo:
                 m.morto_ate = 0.0
                 m.hp = m.hp_max
                 m.congelado_ate = 0.0
-                m.x, m.y = ponto_na_zona(m.tier)
+                m.x, m.y = ponto_na_zona(m.zona)
                 m.casa = (m.x, m.y)
             return
         d = m.d
@@ -720,7 +764,7 @@ class Mundo:
         m.cd = max(0.0, m.cd - dt)
         alvo, melhor = None, 260.0 + d["r"]
         for j in self.jogadores.values():
-            if j.morto_ate or self.t < j.invuln_ate or na_zona_segura(j.x, j.y):
+            if j.mapa != m.mapa or j.morto_ate or self.t < j.invuln_ate or na_zona_segura(j.x, j.y):
                 continue
             dd = _dist(m.x, m.y, j.x, j.y)
             if dd < melhor:
@@ -748,6 +792,8 @@ class Mundo:
         vivos = [m for m in self.monstros if not m.morto_ate]
         for i, a in enumerate(vivos):
             for b in vivos[i + 1:]:
+                if a.mapa != b.mapa:
+                    continue
                 dx, dy = b.x - a.x, b.y - a.y
                 minimo = (a.d["r"] + b.d["r"]) * 0.85
                 if abs(dx) > minimo or abs(dy) > minimo:
@@ -762,7 +808,7 @@ class Mundo:
                 b.x += dx / d * empurra; b.y += dy / d * empurra
 
     # ───────── itens no chão ─────────
-    def soltar(self, x, y, drop: dict, dono: str | None):
+    def soltar(self, x, y, drop: dict, dono: str | None, mapa: int = 0):
         cid = self._prox_chao
         self._prox_chao += 1
         if "item" in drop:
@@ -772,7 +818,7 @@ class Mundo:
         else:
             nome = I.CONSUMIVEIS[drop["cons"]]["nome"]
             cor = "enz" if drop["cons"].startswith("enz") else "pocao"
-        self.chao[cid] = {"id": cid, "x": x, "y": y, **drop, "nome": nome, "cor": cor, "dono": dono,
+        self.chao[cid] = {"id": cid, "x": x, "y": y, "mapa": mapa, **drop, "nome": nome, "cor": cor, "dono": dono,
                           "dono_ate": self.t + DONO_S, "some_ate": self.t + SOME_S}
         return cid
 
@@ -784,7 +830,7 @@ class Mundo:
                 del self.chao[cid]
                 continue
             for j in self.jogadores.values():
-                if j.morto_ate or _dist(j.x, j.y, c["x"], c["y"]) > RAIO_PEGAR:
+                if j.morto_ate or j.mapa != c["mapa"] or _dist(j.x, j.y, c["x"], c["y"]) > RAIO_PEGAR:
                     continue
                 if c["dono"] and c["dono"] != j.id and self.t < c["dono_ate"]:
                     dono = self.jogadores.get(c["dono"])
@@ -810,28 +856,28 @@ class Mundo:
         j = self.jogadores.get(pid)
         if not j:
             return None
-        perto = lambda x, y: abs(j.x - x) <= VISAO and abs(j.y - y) <= VISAO * 0.75  # noqa: E731
+        perto = lambda x, y, mp=0: mp == j.mapa and abs(j.x - x) <= VISAO and abs(j.y - y) <= VISAO * 0.75  # noqa: E731
         outros = [
             {"id": o.id, "n": o.nome, "x": round(o.x), "y": round(o.y), "hp": round(o.hp), "hm": o.hp_max,
              "r": o.resets, "nv": o.nivel, "m": 1 if o.morto_ate else 0, "cl": o.classe, "as": o.asas,
              "g": o.guilda or "", "vis": o.visual or "", "esc": 1 if o.buff("escudo", self.t) else 0,
              "pt": 1 if self.mesmo_grupo(j, o) else 0, "pe": o.pet, "fl": o.fala[0] if o.fala and o.fala[1] > self.t else ""}
-            for o in self.jogadores.values() if o is not j and perto(o.x, o.y)
+            for o in self.jogadores.values() if o is not j and perto(o.x, o.y, o.mapa)
         ]
         mons = [
             {"id": m.id, "k": m.tipo, "x": round(m.x), "y": round(m.y), "hp": round(m.hp), "hm": m.hp_max,
              "v": 1 if m.veneno else 0, "g": 1 if self.t < m.congelado_ate else 0, "gd": 1 if m.dourado else 0,
              **({"r": m.d["r"], "n": m.d["nome"]} if m.dourado else {})}
-            for m in self.monstros if not m.morto_ate and perto(m.x, m.y)
+            for m in self.monstros if not m.morto_ate and perto(m.x, m.y, m.mapa)
         ]
         chao = [{"id": c["id"], "x": round(c["x"]), "y": round(c["y"]), "n": c["nome"], "c": c["cor"],
                  "meu": 1 if (not c["dono"] or c["dono"] == j.id or self.t >= c["dono_ate"]) else 0}
-                for c in self.chao.values() if perto(c["x"], c["y"])]
-        efs = [e for e in self.efeitos if perto(e["x"], e["y"])]
+                for c in self.chao.values() if perto(c["x"], c["y"], c["mapa"])]
+        efs = [e for e in self.efeitos if perto(e["x"], e["y"], e.get("mp", 0))]
         ev, j.eventos = j.eventos, []
         return {
             "t": "snap",
-            "eu": {"x": round(j.x), "y": round(j.y), "hp": round(j.hp), "hm": j.hp_max,
+            "eu": {"x": round(j.x), "y": round(j.y), "hp": round(j.hp), "hm": j.hp_max, "mp": j.mapa,
                    "cdS": round(j.cd_skill, 1), "cdSm": j.st["skill_cd"],
                    "morto": 1 if j.morto_ate else 0, "inv": 1 if self.t < j.invuln_ate else 0,
                    "seg": 1 if na_zona_segura(j.x, j.y) else 0,

@@ -101,7 +101,8 @@ def _faixa(proximo_reset: int, valores: tuple[int, int, int, int]) -> int:
 
 
 def custo_reset(resets: int) -> int:
-    return _faixa(resets + 1, (500, 1500, 4000, 10000))
+    # mais barato que antes (era 500/1500/4000/10000): o desafio agora são os mapas novos
+    return _faixa(resets + 1, (300, 800, 2000, 5000))
 
 
 def pontos_por_reset(resets: int) -> int:
@@ -182,8 +183,50 @@ MONSTROS: dict[int, dict] = {
     9: {"nome": "Vibrião brutal", "zona": 5, "hp": 6000, "dano": 300, "def": 200, "vel": 110, "pontos": 12, "nutrientes": 120, "r": 50, "respawn": 12, "regen": 0.05},
     10: {"nome": "Espiroqueta", "zona": 5, "hp": 5200, "dano": 330, "def": 190, "vel": 125, "pontos": 12, "nutrientes": 120, "r": 50, "respawn": 12, "regen": 0.05},
     11: {"nome": "Superbactéria", "zona": 5, "hp": 60000, "dano": 500, "def": 250, "vel": 70, "pontos": 100, "nutrientes": 2000, "r": 80, "respawn": 300, "regen": 0.01, "chefe": True},
+    # ── camadas novas (mapas que abrem com resets). "tier" = nível dos itens que caem ──
+    # Mapa 1 · Intestino (10 resets)
+    12: {"nome": "E. coli invasora", "zona": 6, "tier": 5, "hp": 9000, "dano": 380, "def": 240, "vel": 105, "pontos": 16, "nutrientes": 200, "r": 46, "respawn": 10, "regen": 0.05},
+    13: {"nome": "Salmonela", "zona": 7, "tier": 5, "hp": 13000, "dano": 460, "def": 300, "vel": 115, "pontos": 20, "nutrientes": 260, "r": 50, "respawn": 11, "regen": 0.05},
+    # Mapa 2 · Pulmão Infectado (20 resets)
+    14: {"nome": "Bacilo de Koch", "zona": 8, "tier": 6, "hp": 26000, "dano": 700, "def": 420, "vel": 100, "pontos": 26, "nutrientes": 380, "r": 50, "respawn": 11, "regen": 0.04},
+    15: {"nome": "Pneumococo gigante", "zona": 9, "tier": 6, "hp": 36000, "dano": 850, "def": 500, "vel": 110, "pontos": 32, "nutrientes": 480, "r": 54, "respawn": 12, "regen": 0.04},
+    # Mapa 3 · UTI (30 resets)
+    16: {"nome": "MRSA", "zona": 10, "tier": 7, "hp": 55000, "dano": 1100, "def": 650, "vel": 110, "pontos": 42, "nutrientes": 750, "r": 54, "respawn": 12, "regen": 0.03},
+    17: {"nome": "Acinetobacter", "zona": 11, "tier": 7, "hp": 75000, "dano": 1300, "def": 760, "vel": 120, "pontos": 52, "nutrientes": 950, "r": 58, "respawn": 13, "regen": 0.03},
+    18: {"nome": "Superbactéria KPC", "zona": 11, "tier": 8, "hp": 1200000, "dano": 2000, "def": 900, "vel": 75, "pontos": 600, "nutrientes": 20000, "r": 95, "respawn": 600, "regen": 0.005, "chefe": True},
 }
-MONSTROS_QTD = {1: 15, 2: 15, 3: 13, 4: 13, 5: 11, 6: 11, 7: 9, 8: 9, 9: 7, 10: 7, 11: 1}
+MONSTROS_QTD = {1: 15, 2: 15, 3: 13, 4: 13, 5: 11, 6: 11, 7: 9, 8: 9, 9: 7, 10: 7, 11: 1,
+                12: 22, 13: 18, 14: 20, 15: 16, 16: 18, 17: 14, 18: 1}
+
+
+def tier_do_monstro(tipo: int) -> int:
+    """Nível dos itens que o bicho derruba."""
+    m = MONSTROS[tipo]
+    return m.get("tier", m["zona"])
+
+
+# ───────── mapas (camadas cada vez mais difíceis, como os mapas do MU) ─────────
+# Todos têm o mesmo tamanho e uma zona segura no meio (com os NPCs). "zonas" = anéis (raio, zona).
+MAPAS: dict[int, dict] = {
+    0: {"nome": "Placa de Petri", "req": 0, "zonas": ZONAS,
+        "descricao": "O começo de tudo. Zonas 1 a 5 e a Superbactéria."},
+    1: {"nome": "Intestino", "req": 10, "zonas": [(1100, 6), (2300, 7)],
+        "descricao": "E. coli e Salmonela. Itens nível 5."},
+    2: {"nome": "Pulmão Infectado", "req": 20, "zonas": [(1100, 8), (2300, 9)],
+        "descricao": "Bacilo de Koch e Pneumococo. Itens nível 6."},
+    3: {"nome": "UTI", "req": 30, "zonas": [(1100, 10), (2300, 11)],
+        "descricao": "MRSA, Acinetobacter e a Superbactéria KPC. Itens nível 7 (o chefe dá nível 8)."},
+}
+
+
+def mapa_da_zona(zona: int) -> int:
+    for mid, m in MAPAS.items():
+        if any(z == zona for _, z in m["zonas"]):
+            return mid
+    return 0
+
+
+TELEPORTE_CD_S = 5.0        # não dá para fugir de briga: precisa ficar 5 s sem lutar
 MONSTROS_TIER = MONSTROS  # compatibilidade
 PONTOS_ABATE_PVP = 15
 PVP_COOLDOWN_MESMA_VITIMA_S = 90

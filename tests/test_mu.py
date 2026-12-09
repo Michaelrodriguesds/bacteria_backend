@@ -243,7 +243,7 @@ def test_bolsa_equipar_vender_enzima_npc_caos():
         r = c.post("/api/npc/caos", headers=H(tok), json={"receita": "flagelo1", "uids": [arm["uid"]]})
         assert r.status_code == 200, r.text
         res = r.json()
-        assert res["nutrientes"] == 100000 - 210 - 20000
+        assert res["nutrientes"] == 100000 - 210 - 10000
         assert not any(x["codigo"] == "enz_caos" for x in res["consumiveis"])
         tem_asa = any(i["tipo"] == "asas" for i in res["inventario"])
         assert tem_asa == res["ok"]

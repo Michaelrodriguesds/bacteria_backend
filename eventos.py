@@ -15,15 +15,17 @@ BR = timezone(timedelta(hours=-3))
 AGENDA = [
     {"codigo": "abate_dobrado", "nome": "Abate dobrado", "descricao": "Pontos de abate x2 em todo o mapa.",
      "horas": [12, 18, 21], "minuto": 0, "duracao": 15},
-    {"codigo": "invasao", "nome": "Invasão Dourada", "descricao": "5 bactérias douradas aparecem, uma em cada zona. São fortes, dão 5x mais abate e sempre deixam itens bons e enzimas. Somem quando o evento acaba.",
+    {"codigo": "invasao", "nome": "Invasão Dourada", "descricao": "Bactérias douradas aparecem em cada zona da Placa e nos mapas novos. São fortes, dão 5x mais abate e sempre deixam itens bons e enzimas. Somem quando o evento acaba.",
      "horas": [10, 15, 23], "minuto": 0, "duracao": 15},
-    {"codigo": "cacada", "nome": "Caçada à Superbactéria", "descricao": "O chefe renasce na Zona 5. Todos que causarem dano ganham a recompensa e os itens caem para quem pegar primeiro.",
+    {"codigo": "cacada", "nome": "Caçada à Superbactéria", "descricao": "Os chefes renascem: a Superbactéria (Zona 5) e a Superbactéria KPC (UTI). Todos que causarem dano ganham a recompensa e os itens caem para quem pegar primeiro.",
      "horas": [20], "minuto": 30, "duracao": 20},
 ]
 
 NOTICIAS = [
+    {"data": "08/12/2026", "titulo": "Novos mapas: Intestino, Pulmão Infectado e UTI",
+     "texto": "Três camadas novas, cada uma mais difícil: Intestino (10 resets), Pulmão Infectado (20) e UTI (30), com bichos novos, itens nível 6 a 8 e a Superbactéria KPC. Viaje pelo botão 🗺️ no jogo. A Ferreira agora melhora itens até +15, itens Full vêm +9 (sempre melhores que qualquer drop do mesmo nível) e o reset e a Máquina do Caos ficaram mais baratos."},
     {"data": "07/12/2026", "titulo": "Invasão Dourada, mascotes e seta de comparação",
-     "texto": "Às 10h, 15h e 23h, 5 bactérias douradas invadem o mapa com prêmios melhores. O Mercador agora vende mascotes (Fago Guardião, Sombrio e Veloz). E ao tocar num item, uma seta mostra se ele é melhor ou pior que o seu."},
+     "texto": "Às 10h, 15h e 23h, bactérias douradas invadem o mapa com prêmios melhores. O Mercador agora vende mascotes (Fago Guardião, Sombrio e Veloz). E ao tocar num item, uma seta mostra se ele é melhor ou pior que o seu."},
     {"data": "30/11/2026", "titulo": "Grande atualização: classes, itens e NPCs",
      "texto": "Chegaram as classes Clostridium (mago) e Lactobacillus (arqueiro/suporte), além de Pseudomonas, Myxococcus e Bacillus liberadas por resets. Itens com nível +11, itens Mutantes, enzimas, Máquina do Caos, flagelos (asas), poções, missões diárias e guildas."},
     {"data": "30/11/2026", "titulo": "10 tipos de bactéria pelo mapa",
@@ -94,10 +96,12 @@ async def guia():
         "classes": [{"codigo": k, "nome": c["nome"], "papel": c["papel"], "mu": c["mu"], "req_resets": c["req_resets"],
                      "forma": c["forma"], "descricao": c["descricao"], "ataque": c["ataque"],
                      "skill": c["skill"]["nome"], "base": c["base"]} for k, c in R.CLASSES.items()],
-        "zonas": [{"zona": z, "bichos": [{"codigo": k, "nome": m["nome"], "hp": m["hp"], "dano": m["dano"], "defesa": m["def"],
-                                          "pontos": m["pontos"], "nutrientes": m["nutrientes"], "chefe": bool(m.get("chefe"))}
-                                         for k, m in R.MONSTROS.items() if m["zona"] == z]}
-                  for _, z in R.ZONAS],
+        "zonas": [{"zona": z, "mapa": mp["nome"], "req": mp["req"],
+                   "bichos": [{"codigo": k, "nome": m["nome"], "hp": m["hp"], "dano": m["dano"], "defesa": m["def"],
+                               "pontos": m["pontos"], "nutrientes": m["nutrientes"], "chefe": bool(m.get("chefe")),
+                               "tier": R.tier_do_monstro(k)}
+                              for k, m in R.MONSTROS.items() if m["zona"] == z]}
+                  for mp in R.MAPAS.values() for _, z in mp["zonas"]],
         "itens": [{"tipo": t, "estilo": e, "nomes": n, "req": [I.REQ_PODER_ASAS[i + 1] if t == "asas" else I.REQ_PODER[i + 1] for i in range(len(n))]}
                   for (t, e), n in I.NOMES.items()],
         "excelentes": {"ofensivas": [v[0] for v in I.EXC_OFENSIVAS.values()], "defensivas": [v[0] for v in I.EXC_DEFENSIVAS.values()]},

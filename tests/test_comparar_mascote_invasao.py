@@ -85,11 +85,11 @@ def test_comprar_mascote_e_seta_na_bolsa():
 def test_invasao_dourada():
     m = world.Mundo()
     antes = len(m.monstros)
-    assert m.invasao_dourada() == 5
+    assert m.invasao_dourada() == 8
     dour = [x for x in m.monstros if x.dourado]
-    assert len(dour) == 5 and sorted(x.tier for x in dour) == [1, 2, 3, 4, 5]
+    assert len(dour) == 8 and sorted(x.zona for x in dour) == [1, 2, 3, 4, 5, 6, 8, 10]
     for x in dour:
-        assert world.tier_em(x.x, x.y) == x.tier and x.d["hp"] == R.MONSTROS[x.tipo]["hp"] * 6
+        assert world.tier_em(x.x, x.y, x.mapa) == x.zona and x.d["hp"] == R.MONSTROS[x.tipo]["hp"] * 6
     j = m.entrar("v", "V", {}); alvo = dour[0]; j.x, j.y = alvo.x - 40, alvo.y
     assert any(mm["gd"] == 1 for mm in m.snapshot("v")["mon"])
     alvo.hp = 1
